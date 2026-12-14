@@ -1,45 +1,48 @@
-
-name: Build iAUX LGTZ APK
+name: Compile iAUX LGTZ
 
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   build:
-    name: Compile iAUX LGTZ
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
+      - name: Set up job
         uses: actions/checkout@v4
+
+      - name: Download repository
+        run: |
+          echo "Repositorio descargado correctamente."
 
       - name: Find and extract project ZIP
         shell: bash
         run: |
           set -e
 
-          ZIP=$(find . -maxdepth 1 -type f -name '*.zip' | head -n 1)
+          ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ERROR: No se encontró el ZIP del proyecto."
+            echo "ERROR: No se encontró ningún ZIP en la raíz del repositorio."
             exit 1
           fi
 
           mkdir -p extracted
-          unzip -q "$ZIP" -d extracted
+          unzip -oq "$ZIP" -d extracted
 
-          PROJECT=$(find extracted -name settings.gradle -printf '%h\n' | head -n 1)
+          PROJECT_DIR=$(find extracted -type f \( \
+            -name 'settings.gradle' -o \
+            -name 'settings.gradle.kts' \
+          \) -print -quit | xargs -r dirname)
 
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: No se encontró settings.gradle."
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: No se encontró settings.gradle ni settings.gradle.kts."
             exit 1
           fi
 
-          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
-          echo "Proyecto encontrado: $PROJECT"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Proyecto encontrado: $PROJECT_DIR"
 
       - name: Correct HTML filename
         shell: bash
@@ -54,16 +57,30 @@ jobs:
             exit 1
           fi
 
-          SOURCE=$(grep -rlF 'file:///android_asset/panel.html' "$PROJECT_DIR" --include='*.kt' | head -n 1)
+          SOURCE=$(grep -rlF \
+            'file:///android_asset/panel.html' \
+            "$PROJECT_DIR" \
+            --include='*.kt' | head -n 1 || true)
 
-          if [ -z "$SOURCE" ]; then
-            echo "ERROR: No se encontró la referencia panel.html."
-            exit 1
+          if [ -n "$SOURCE" ]; then
+            sed -i \
+              's#file:///android_asset/panel.html#file:///android_asset/iAUX%20LGTZ.html#g' \
+              "$SOURCE"
+
+            echo "Ruta HTML actualizada."
+          else
+            SOURCE=$(grep -rlF \
+              'file:///android_asset/iAUX%20LGTZ.html' \
+              "$PROJECT_DIR" \
+              --include='*.kt' | head -n 1 || true)
+
+            if [ -z "$SOURCE" ]; then
+              echo "ERROR: No se encontró una referencia válida al HTML."
+              exit 1
+            fi
+
+            echo "La ruta HTML ya estaba corregida."
           fi
-
-          sed -i 's#file:///android_asset/panel.html#file:///android_asset/iAUX%20LGTZ.html#g' "$SOURCE"
-
-          echo "Nombre HTML corregido."
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -80,8 +97,20 @@ jobs:
         shell: bash
         run: |
           set -e
+
           cd "$PROJECT_DIR"
+
           gradle --no-daemon assembleDebug
+
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: No se generó el APK."
+            find app/build/outputs -type f 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "APK generado correctamente."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -89,3 +118,4 @@ jobs:
           name: iAUX-LGTZ-debug-apk
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
