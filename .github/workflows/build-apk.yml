@@ -41,6 +41,30 @@ jobs:
           echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
           echo "Proyecto encontrado: $PROJECT"
 
+      - name: Correct HTML filename
+        shell: bash
+        run: |
+          set -e
+
+          HTML="$PROJECT_DIR/app/src/main/assets/iAUX LGTZ.html"
+
+          if [ ! -f "$HTML" ]; then
+            echo "ERROR: No se encontró iAUX LGTZ.html en assets."
+            find "$PROJECT_DIR" -iname '*.html'
+            exit 1
+          fi
+
+          SOURCE=$(grep -rlF 'file:///android_asset/panel.html' "$PROJECT_DIR" --include='*.kt' | head -n 1)
+
+          if [ -z "$SOURCE" ]; then
+            echo "ERROR: No se encontró la referencia panel.html."
+            exit 1
+          fi
+
+          sed -i 's#file:///android_asset/panel.html#file:///android_asset/iAUX%20LGTZ.html#g' "$SOURCE"
+
+          echo "Nombre HTML corregido."
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
