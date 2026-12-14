@@ -1,3 +1,4 @@
+
 name: Build iAUX LGTZ APK
 
 on:
@@ -30,15 +31,14 @@ jobs:
           mkdir -p extracted
           unzip -q "$ZIP" -d extracted
 
-          PROJECT=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          PROJECT=$(find extracted -name settings.gradle -printf '%h\n' | head -n 1)
 
           if [ -z "$PROJECT" ]; then
-            echo "ERROR: No se encontró settings.gradle.kts."
+            echo "ERROR: No se encontró settings.gradle."
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
-
           echo "Proyecto encontrado: $PROJECT"
 
       - name: Set up Java 17
@@ -52,36 +52,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Configure Java and Kotlin targets
+      - name: Build APK
         shell: bash
         run: |
           set -e
-
-          FILE="$PROJECT_DIR/app/build.gradle.kts"
-
-          if [ ! -f "$FILE" ]; then
-            echo "ERROR: No se encontró app/build.gradle.kts"
-            exit 1
-          fi
-
-          cat >> "$FILE" <<'GRADLE'
-
-          android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          }
-
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          GRADLE
-
-      - name: Build APK
-        run: |
           cd "$PROJECT_DIR"
           gradle --no-daemon assembleDebug
 
